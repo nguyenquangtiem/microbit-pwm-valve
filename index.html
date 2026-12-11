@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <title>micro:bit BLE PWM Controller — Bürkert 2875</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1222;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 860px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+    }
+
+    .title-group h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .title-group p {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .ble-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.connected { background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); }
+    .dot.connecting { background: var(--warn); }
+
+    button {
+      cursor: pointer;
+      touch-action: manipulation;
+      border: 1px solid var(--border);
+      background: #26354d;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+
+    .btn-install {
+      display: none;
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      border-color: #4ade80;
+    }
+
+    button:hover:not(:disabled) {
+      filter: brightness(1.15);
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: #38bdf8;
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #dc2626, #b91c1c);
+      border-color: #f87171;
+    }
+
+    .btn-stop {
+      width: 100%;
+      padding: 14px;
+      font-size: 1rem;
+      letter-spacing: 0.5px;
+    }
+
+    .alert {
+      display: none;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid var(--warn);
+      color: #fde68a;
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 720px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .big-value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 1.8rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .big-value.green { color: var(--accent-2); }
+
+    .unit {
+      font-size: 0.9rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      height: 12px;
+      touch-action: pan-y;
+      cursor: pointer;
+    }
+
+    .input-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .input-box {
+      display: flex;
+      align-items: center;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      gap: 6px;
+      flex: 1;
+      min-width: 130px;
+    }
+
+    .input-box label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .input-box input[type="number"] {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 1rem;
+      font-weight: 700;
+      outline: none;
+      text-align: right;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .presets button {
+      padding: 6px 11px;
+      font-size: 0.82rem;
+      border-radius: 8px;
+      background: var(--panel-2);
+    }
+
+    .presets button.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .scope-wrap {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    canvas {
+      width: 100%;
+      height: 110px;
+      display: block;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .metric {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid #263246;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    .metric .m-label { font-size: 0.75rem; color: var(--muted); }
+    .metric .m-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .log-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      height: 125px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+
+    .log-tx { color: #38bdf8; }
+    .log-rx { color: #4ade80; }
+    .log-err { color: #f87171; }
+    .log-sys { color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>micro:bit BLE PWM Controller</h1>
+        <p>Điều khiển tần số & độ rộng xung chân P0 (Bürkert 2875 / Cầu H)</p>
+      </div>
+      <div class="ble-controls">
+        <div class="status-badge">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">Chưa kết nối</span>
+        </div>
+        <button id="btnConnect" class="btn-primary">Kết nối Bluetooth</button>
+        <button id="btnDisconnect" disabled>Ngắt kết nối</button>
+        <button id="btnInstall" class="btn-install">Cài App</button>
+      </div>
+    </header>
+
+    <div id="compatAlert" class="alert"></div>
+
+    <!-- Live PWM Oscilloscope Preview -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Mô phỏng dạng xung PWM (Chân P0)</span>
+        <span id="deviceConfirm" style="font-size:0.82rem; color:var(--muted);">Board chưa phản hồi</span>
+      </div>
+      <div class="scope-wrap">
+        <canvas id="scopeCanvas"></canvas>
+        <div class="metrics">
+          <div class="metric">
+            <div class="m-label">Tần số (f)</div>
+            <div class="m-val" id="mFreq">900 Hz</div>
+          </div>
+          <div class="metric">
+            <div class="m-label">Chu kỳ (T)</div>
+            <div class="m-val" id="mPeriod">1111 µs</div>
+          </div>
+          <div class="metric">
+            <div class="m-label">Duty Cycle</div>
+            <div class="m-val" id="mDuty">0.0 %</div>
+          </div>
+          <div class="metric">
+            <div class="m-label">Độ rộng xung (Ton)</div>
+            <div class="m-val" id="mTon">0 µs</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controls Grid -->
+    <div class="grid">
+      <!-- Frequency Card -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">1. Tần số PWM</span>
+          <div class="big-value"><span id="freqDisplay">900</span> <span class="unit">Hz</span></div>
+        </div>
+
+        <input id="freqSlider" type="range" min="50" max="5000" step="10" value="900" />
+
+        <div class="input-row">
+          <div class="input-box">
+            <label for="freqInput">Tần số (Hz)</label>
+            <input id="freqInput" type="number" min="50" max="5000" step="1" value="900" />
+          </div>
+          <div class="input-box">
+            <label for="periodInput">Chu kỳ (µs)</label>
+            <input id="periodInput" type="number" min="200" max="20000" step="1" value="1111" />
+          </div>
+        </div>
+
+        <div class="presets" id="freqPresets">
+          <button data-freq="280">280 Hz</button>
+          <button data-freq="800">800 Hz</button>
+          <button data-freq="900" class="active">900 Hz (2875)</button>
+          <button data-freq="1000">1 kHz</button>
+          <button data-freq="2000">2 kHz</button>
+        </div>
+      </div>
+
+      <!-- Duty Cycle / Pulse Width Card -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">2. Độ rộng xung (Duty)</span>
+          <div class="big-value green"><span id="dutyDisplay">0.0</span> <span class="unit">%</span></div>
+        </div>
+
+        <input id="dutySlider" type="range" min="0" max="100" step="0.5" value="0" />
+
+        <div class="input-row">
+          <div class="input-box">
+            <label for="dutyInput">Duty (%)</label>
+            <input id="dutyInput" type="number" min="0" max="100" step="0.5" value="0" />
+          </div>
+          <div class="input-box">
+            <label for="tonInput">Ton (µs)</label>
+            <input id="tonInput" type="number" min="0" max="1111" step="1" value="0" />
+          </div>
+        </div>
+
+        <div class="presets">
+          <button data-step="-5">-5%</button>
+          <button data-step="-1">-1%</button>
+          <button data-step="1">+1%</button>
+          <button data-step="5">+5%</button>
+          <button data-duty="0">0%</button>
+          <button data-duty="25">25%</button>
+          <button data-duty="50">50%</button>
+          <button data-duty="75">75%</button>
+          <button data-duty="100">100%</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Action Bar & Emergency Stop -->
+    <div class="card">
+      <div class="toolbar">
+        <label class="toggle">
+          <input id="autoSend" type="checkbox" checked />
+          Tự động gửi ngay khi kéo thanh trượt
+        </label>
+        <div style="display:flex; gap:10px;">
+          <button id="btnSend" class="btn-primary" disabled>Gửi thông số xuống micro:bit</button>
+          <button id="btnClearLog">Xóa Log</button>
+        </div>
+      </div>
+      <button id="btnStop" class="btn-danger btn-stop" disabled>
+        DỪNG KHẨN CẤP — ĐÓNG VAN (DUTY = 0%)
+      </button>
+      <div id="logBox" class="log-box"></div>
+    </div>
+  </div>
+
+  <script>
+    // BBC micro:bit Nordic UART Service UUIDs
+    const UART_SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+    // On BBC micro:bit: 0002 = TX (micro:bit -> Web), 0003 = RX (Web -> micro:bit)
+    const UART_TX_CHAR_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+    const UART_RX_CHAR_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+
+    let bleDevice = null;
+    let rxChar = null; // Write to micro:bit
+    let txChar = null; // Read/Indicate from micro:bit
+    let rxBuffer = "";
+
+    let state = {
+      freq: 900,
+      duty: 0.0
+    };
+
+    let writeInFlight = false;
+    let pendingCommand = null;
+    let throttleTimer = null;
+
+    // DOM elements
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const btnConnect = document.getElementById("btnConnect");
+    const btnDisconnect = document.getElementById("btnDisconnect");
+    const btnSend = document.getElementById("btnSend");
+    const btnStop = document.getElementById("btnStop");
+    const btnClearLog = document.getElementById("btnClearLog");
+    const autoSend = document.getElementById("autoSend");
+    const compatAlert = document.getElementById("compatAlert");
+    const deviceConfirm = document.getElementById("deviceConfirm");
+    const logBox = document.getElementById("logBox");
+
+    const freqSlider = document.getElementById("freqSlider");
+    const freqInput = document.getElementById("freqInput");
+    const periodInput = document.getElementById("periodInput");
+    const freqDisplay = document.getElementById("freqDisplay");
+
+    const dutySlider = document.getElementById("dutySlider");
+    const dutyInput = document.getElementById("dutyInput");
+    const tonInput = document.getElementById("tonInput");
+    const dutyDisplay = document.getElementById("dutyDisplay");
+
+    const mFreq = document.getElementById("mFreq");
+    const mPeriod = document.getElementById("mPeriod");
+    const mDuty = document.getElementById("mDuty");
+    const mTon = document.getElementById("mTon");
+    const scopeCanvas = document.getElementById("scopeCanvas");
+
+    // Check Web Bluetooth support
+    if (!navigator.bluetooth) {
+      compatAlert.style.display = "block";
+      compatAlert.innerHTML =
+        "<strong>Trình duyệt chưa hỗ trợ Web Bluetooth!</strong><br>" +
+        "Hãy mở trang này bằng <strong>Google Chrome</strong> hoặc <strong>Microsoft Edge</strong> qua địa chỉ <code>http://localhost:8080</code> (không mở trực tiếp kiểu <code>file://</code>).";
+      btnConnect.disabled = true;
+    }
+
+    function addLog(msg, type = "sys") {
+      const now = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+      const div = document.createElement("div");
+      div.className = `log-${type}`;
+      div.textContent = `[${now}] ${msg}`;
+      logBox.appendChild(div);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function clamp(val, min, max) {
+      return Math.min(max, Math.max(min, val));
+    }
+
+    function updateUI(shouldSend = false) {
+      state.freq = Math.round(clamp(Number(state.freq) || 900, 50, 5000));
+      state.duty = Math.round(clamp(Number(state.duty) || 0, 0, 100) * 10) / 10;
+
+      const periodUs = Math.round(1000000 / state.freq);
+      const tonUs = Math.round((periodUs * state.duty) / 100);
+
+      freqSlider.value = state.freq;
+      freqInput.value = state.freq;
+      periodInput.value = periodUs;
+      freqDisplay.textContent = state.freq;
+
+      dutySlider.value = state.duty;
+      dutyInput.value = state.duty;
+      tonInput.max = periodUs;
+      tonInput.value = tonUs;
+      dutyDisplay.textContent = state.duty.toFixed(1);
+
+      mFreq.textContent = `${state.freq} Hz`;
+      mPeriod.textContent = `${periodUs} µs`;
+      mDuty.textContent = `${state.duty.toFixed(1)} %`;
+      mTon.textContent = `${tonUs} µs`;
+
+      // Highlight active freq preset
+      document.querySelectorAll("#freqPresets button").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.freq) === state.freq);
+      });
+
+      drawScope();
+
+      if (shouldSend && autoSend.checked && rxChar) {
+        scheduleSend();
+      }
+    }
+
+    function drawScope() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = scopeCanvas.getBoundingClientRect();
+      scopeCanvas.width = rect.width * dpr;
+      scopeCanvas.height = rect.height * dpr;
+      const ctx = scopeCanvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Grid lines
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        const y = (h / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+      const cycles = 4;
+      const cycleW = w / cycles;
+      for (let i = 1; i < cycles; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * cycleW, 0);
+        ctx.lineTo(i * cycleW, h);
+        ctx.stroke();
+      }
+
+      // Square wave
+      const yHigh = 20;
+      const yLow = h - 20;
+      const dutyFrac = state.duty / 100;
+
+      ctx.strokeStyle = state.duty > 0 ? "#22c55e" : "#64748b";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+
+      if (dutyFrac <= 0) {
+        ctx.moveTo(0, yLow);
+        ctx.lineTo(w, yLow);
+      } else if (dutyFrac >= 1) {
+        ctx.moveTo(0, yHigh);
+        ctx.lineTo(w, yHigh);
+      } else {
+        for (let c = 0; c < cycles; c++) {
+          const x0 = c * cycleW;
+          const xFall = x0 + cycleW * dutyFrac;
+          const xEnd = x0 + cycleW;
+          if (c === 0) ctx.moveTo(x0, yLow);
+          ctx.lineTo(x0, yHigh);
+          ctx.lineTo(xFall, yHigh);
+          ctx.lineTo(xFall, yLow);
+          ctx.lineTo(xEnd, yLow);
+        }
+      }
+      ctx.stroke();
+
+      // Labels
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px monospace";
+      ctx.fillText("3.3V (HIGH)", 6, 13);
+      ctx.fillText("0V (LOW)", 6, h - 5);
+    }
+
+    function scheduleSend() {
+      if (throttleTimer) return;
+      throttleTimer = setTimeout(() => {
+        throttleTimer = null;
+        sendCurrentSettings();
+      }, 65);
+    }
+
+    function sendCurrentSettings() {
+      const dutyX10 = Math.round(state.duty * 10);
+      sendCommand(`S:${state.freq},${dutyX10}\n`);
+    }
+
+    async function sendCommand(cmd) {
+      if (!rxChar) return;
+      if (writeInFlight) {
+        pendingCommand = cmd;
+        return;
+      }
+      writeInFlight = true;
+      try {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(cmd);
+        if (rxChar.properties.writeWithoutResponse) {
+          await rxChar.writeValueWithoutResponse(data);
+        } else {
+          await rxChar.writeValue(data);
+        }
+        addLog(`TX -> ${cmd.trim()}`, "tx");
+      } catch (err) {
+        addLog(`Lỗi gửi BLE: ${err.message}`, "err");
+      } finally {
+        writeInFlight = false;
+        if (pendingCommand) {
+          const next = pendingCommand;
+          pendingCommand = null;
+          sendCommand(next);
+        }
+      }
+    }
+
+    function setConnectionState(mode, label) {
+      statusDot.className = "dot" + (mode ? ` ${mode}` : "");
+      statusText.textContent = label;
+      const connected = mode === "connected";
+      btnConnect.disabled = connected || mode === "connecting";
+      btnDisconnect.disabled = !connected;
+      btnSend.disabled = !connected;
+      btnStop.disabled = !connected;
+      if (!connected) {
+        deviceConfirm.textContent = "Board chưa phản hồi";
+      }
+    }
+
+    async function connectBLE() {
+      try {
+        setConnectionState("connecting", "Đang quét micro:bit...");
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: "BBC micro:bit" }],
+          optionalServices: [UART_SERVICE_UUID]
+        });
+
+        bleDevice.addEventListener("gattserverdisconnected", onDisconnected);
+        setConnectionState("connecting", `Đang kết nối ${bleDevice.name}...`);
+
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(UART_SERVICE_UUID);
+
+        rxChar = await service.getCharacteristic(UART_RX_CHAR_UUID);
+        txChar = await service.getCharacteristic(UART_TX_CHAR_UUID);
+
+        await txChar.startNotifications();
+        txChar.addEventListener("characteristicvaluechanged", onUartData);
+
+        setConnectionState("connected", `Đã kết nối: ${bleDevice.name}`);
+        addLog(`Kết nối thành công tới ${bleDevice.name}`, "sys");
+
+        // Sync initial safe state (0%)
+        sendCurrentSettings();
+      } catch (err) {
+        setConnectionState("", "Chưa kết nối");
+        if (err.name !== "NotFoundError") {
+          addLog(`Lỗi kết nối: ${err.message}`, "err");
+        } else {
+          addLog("Đã hủy chọn thiết bị.", "sys");
+        }
+      }
+    }
+
+    function onUartData(event) {
+      const decoder = new TextDecoder();
+      rxBuffer += decoder.decode(event.target.value);
+      let idx;
+      while ((idx = rxBuffer.indexOf("\n")) >= 0) {
+        const line = rxBuffer.slice(0, idx).trim();
+        rxBuffer = rxBuffer.slice(idx + 1);
+        if (line) {
+          addLog(`RX <- ${line}`, "rx");
+          if (line.startsWith("OK:")) {
+            const parts = line.slice(3).split(",");
+            if (parts.length >= 2) {
+              const f = parts[0];
+              const d = (Number(parts[1]) / 10).toFixed(1);
+              deviceConfirm.textContent = `Board đang xuất: ${f} Hz | ${d}%`;
+              deviceConfirm.style.color = "#4ade80";
+            }
+          }
+        }
+      }
+    }
+
+    function onDisconnected() {
+      rxChar = null;
+      txChar = null;
+      setConnectionState("", "Đã ngắt kết nối");
+      addLog("micro:bit đã ngắt kết nối Bluetooth.", "err");
+    }
+
+    function disconnectBLE() {
+      if (bleDevice && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+      }
+    }
+
+    // Event bindings
+    btnConnect.addEventListener("click", connectBLE);
+    btnDisconnect.addEventListener("click", disconnectBLE);
+    btnSend.addEventListener("click", sendCurrentSettings);
+    btnClearLog.addEventListener("click", () => { logBox.innerHTML = ""; });
+
+    btnStop.addEventListener("click", () => {
+      state.duty = 0;
+      updateUI(false);
+      sendCommand("STOP\n");
+    });
+
+    freqSlider.addEventListener("input", () => {
+      state.freq = Number(freqSlider.value);
+      updateUI(true);
+    });
+
+    freqInput.addEventListener("change", () => {
+      state.freq = Number(freqInput.value);
+      updateUI(true);
+    });
+
+    periodInput.addEventListener("change", () => {
+      const p = clamp(Number(periodInput.value) || 1111, 200, 20000);
+      state.freq = Math.round(1000000 / p);
+      updateUI(true);
+    });
+
+    dutySlider.addEventListener("input", () => {
+      state.duty = Number(dutySlider.value);
+      updateUI(true);
+    });
+
+    dutyInput.addEventListener("change", () => {
+      state.duty = Number(dutyInput.value);
+      updateUI(true);
+    });
+
+    tonInput.addEventListener("change", () => {
+      const periodUs = 1000000 / state.freq;
+      const ton = clamp(Number(tonInput.value) || 0, 0, periodUs);
+      state.duty = (ton / periodUs) * 100;
+      updateUI(true);
+    });
+
+    document.querySelectorAll("#freqPresets button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.freq = Number(btn.dataset.freq);
+        updateUI(true);
+      });
+    });
+
+    document.querySelectorAll("button[data-duty]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.duty = Number(btn.dataset.duty);
+        updateUI(true);
+      });
+    });
+
+    document.querySelectorAll("button[data-step]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.duty = clamp(state.duty + Number(btn.dataset.step), 0, 100);
+        updateUI(true);
+      });
+    });
+
+    window.addEventListener("resize", drawScope);
+    updateUI(false);
+    addLog("Sẵn sàng. Bấm 'Kết nối Bluetooth' để ghép nối với BBC micro:bit V1.5.", "sys");
+
+    // PWA: Register Service Worker (Offline support)
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js")
+          .then(() => addLog("PWA sẵn sàng chạy Offline.", "sys"))
+          .catch((err) => addLog(`Service Worker: ${err.message}`, "sys"));
+      });
+    }
+
+    // PWA: Handle Android Chrome Install Prompt
+    let deferredInstallPrompt = null;
+    const btnInstall = document.getElementById("btnInstall");
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      btnInstall.style.display = "inline-block";
+    });
+
+    btnInstall.addEventListener("click", async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === "accepted") {
+        addLog("Đã cài ứng dụng PWM Valve ra màn hình chính!", "rx");
+        btnInstall.style.display = "none";
+      }
+      deferredInstallPrompt = null;
+    });
+
+    window.addEventListener("appinstalled", () => {
+      btnInstall.style.display = "none";
+    });
+  </script>
+</body>
+</html>
