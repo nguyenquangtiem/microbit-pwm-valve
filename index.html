@@ -459,10 +459,16 @@
     <!-- Action Bar & Emergency Stop -->
     <div class="card">
       <div class="toolbar">
-        <label class="toggle">
-          <input id="autoSend" type="checkbox" checked />
-          Tự động gửi ngay khi kéo thanh trượt
-        </label>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <label class="toggle">
+            <input id="autoSend" type="checkbox" checked />
+            Tự động gửi khi kéo (nhịp 200ms — ổn định cho V1.5)
+          </label>
+          <label class="toggle">
+            <input id="autoReconnect" type="checkbox" checked />
+            Tự động kết nối lại nếu rớt Bluetooth
+          </label>
+        </div>
         <div style="display:flex; gap:10px;">
           <button id="btnSend" class="btn-primary" disabled>Gửi thông số xuống micro:bit</button>
           <button id="btnClearLog">Xóa Log</button>
@@ -495,6 +501,9 @@
     let writeInFlight = false;
     let pendingCommand = null;
     let throttleTimer = null;
+    let manualDisconnect = false;
+    let reconnectAttempts = 0;
+    const MAX_RECONNECT_ATTEMPTS = 5;
 
     // DOM elements
     const statusDot = document.getElementById("statusDot");
@@ -505,6 +514,7 @@
     const btnStop = document.getElementById("btnStop");
     const btnClearLog = document.getElementById("btnClearLog");
     const autoSend = document.getElementById("autoSend");
+    const autoReconnect = document.getElementById("autoReconnect");
     const compatAlert = document.getElementById("compatAlert");
     const deviceConfirm = document.getElementById("deviceConfirm");
     const logBox = document.getElementById("logBox");
@@ -654,7 +664,7 @@
       throttleTimer = setTimeout(() => {
         throttleTimer = null;
         sendCurrentSettings();
-      }, 65);
+      }, 200);
     }
 
     function sendCurrentSettings() {
@@ -703,8 +713,28 @@
       }
     }
 
+    async function attachGatt(device) {
+      setConnectionState("connecting", `Đang kết nối ${device.name}...`);
+      const server = await device.gatt.connect();
+      const service = await server.getPrimaryService(UART_SERVICE_UUID);
+
+      rxChar = await service.getCharacteristic(UART_RX_CHAR_UUID);
+      txChar = await service.getCharacteristic(UART_TX_CHAR_UUID);
+
+      await txChar.startNotifications();
+      txChar.addEventListener("characteristicvaluechanged", onUartData);
+
+      reconnectAttempts = 0;
+      setConnectionState("connected", `Đã kết nối: ${device.name}`);
+      addLog(`Kết nối thành công tới ${device.name}`, "sys");
+
+      // Sync current state
+      sendCurrentSettings();
+    }
+
     async function connectBLE() {
       try {
+        manualDisconnect = false;
         setConnectionState("connecting", "Đang quét micro:bit...");
         bleDevice = await navigator.bluetooth.requestDevice({
           filters: [{ namePrefix: "BBC micro:bit" }],
@@ -712,22 +742,7 @@
         });
 
         bleDevice.addEventListener("gattserverdisconnected", onDisconnected);
-        setConnectionState("connecting", `Đang kết nối ${bleDevice.name}...`);
-
-        const server = await bleDevice.gatt.connect();
-        const service = await server.getPrimaryService(UART_SERVICE_UUID);
-
-        rxChar = await service.getCharacteristic(UART_RX_CHAR_UUID);
-        txChar = await service.getCharacteristic(UART_TX_CHAR_UUID);
-
-        await txChar.startNotifications();
-        txChar.addEventListener("characteristicvaluechanged", onUartData);
-
-        setConnectionState("connected", `Đã kết nối: ${bleDevice.name}`);
-        addLog(`Kết nối thành công tới ${bleDevice.name}`, "sys");
-
-        // Sync initial safe state (0%)
-        sendCurrentSettings();
+        await attachGatt(bleDevice);
       } catch (err) {
         setConnectionState("", "Chưa kết nối");
         if (err.name !== "NotFoundError") {
@@ -763,13 +778,35 @@
     function onDisconnected() {
       rxChar = null;
       txChar = null;
-      setConnectionState("", "Đã ngắt kết nối");
-      addLog("micro:bit đã ngắt kết nối Bluetooth.", "err");
+      writeInFlight = false;
+      pendingCommand = null;
+
+      if (!manualDisconnect && autoReconnect.checked && bleDevice && reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
+        reconnectAttempts++;
+        setConnectionState("connecting", `Mất sóng — đang thử nối lại (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})...`);
+        addLog(`Rớt BLE, tự động kết nối lại lần ${reconnectAttempts}...`, "err");
+        setTimeout(async () => {
+          if (manualDisconnect || !bleDevice) return;
+          try {
+            await attachGatt(bleDevice);
+          } catch (err) {
+            addLog(`Thử nối lại lần ${reconnectAttempts} thất bại: ${err.message}`, "err");
+            onDisconnected();
+          }
+        }, 1500);
+      } else {
+        setConnectionState("", "Đã ngắt kết nối");
+        addLog("micro:bit đã ngắt kết nối Bluetooth.", "err");
+      }
     }
 
     function disconnectBLE() {
+      manualDisconnect = true;
+      reconnectAttempts = 0;
       if (bleDevice && bleDevice.gatt.connected) {
         bleDevice.gatt.disconnect();
+      } else {
+        setConnectionState("", "Đã ngắt kết nối");
       }
     }
 
@@ -789,6 +826,11 @@
       state.freq = Number(freqSlider.value);
       updateUI(true);
     });
+    freqSlider.addEventListener("change", () => {
+      state.freq = Number(freqSlider.value);
+      updateUI(false);
+      if (autoSend.checked && rxChar) sendCurrentSettings();
+    });
 
     freqInput.addEventListener("change", () => {
       state.freq = Number(freqInput.value);
@@ -804,6 +846,11 @@
     dutySlider.addEventListener("input", () => {
       state.duty = Number(dutySlider.value);
       updateUI(true);
+    });
+    dutySlider.addEventListener("change", () => {
+      state.duty = Number(dutySlider.value);
+      updateUI(false);
+      if (autoSend.checked && rxChar) sendCurrentSettings();
     });
 
     dutyInput.addEventListener("change", () => {

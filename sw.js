@@ -1,4 +1,4 @@
-const CACHE_NAME = "microbit-pwm-pwa-v1";
+const CACHE_NAME = "microbit-pwm-pwa-v2";
 const ASSETS = [
   "./",
   "./index.html",
